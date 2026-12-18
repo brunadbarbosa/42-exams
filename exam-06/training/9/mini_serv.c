@@ -21,13 +21,13 @@ void	fatal(char *s)
 void	send_all(int except, char *s)
 {
 	for(int fd = 0; fd <= maxfd; fd++)
-		if(FD_ISSET(fd, &rbuf) && fd != except)
+		if(FD_ISSET(fd, &wfds) && fd != except)
 			send(fd, s, strlen(s), 0);
 }
 
 int main(int ac, char **av) 
 {
-	if (ac != ac)
+	if (ac != 2)
 		fatal("Wrong number of arguments");
 	struct sockaddr_in servaddr; 
 
@@ -45,10 +45,10 @@ int main(int ac, char **av)
 	// Binding newly created socket to given IP and verification 
 	if ((bind(sockfd, (const struct sockaddr *)&servaddr, sizeof(servaddr))) != 0)
 		fatal("Fatal error\n");
-	if (listen(sockfd, 10) != 0) 
+	if (listen(sockfd, 128) != 0) 
 		fatal("Fatal error\n");
 	
-	FD_ZERO(&all); FD_SET(sockfd, &rbuf); maxfd = sockfd;
+	FD_ZERO(&all); FD_SET(sockfd, &all); maxfd = sockfd;
 	while (1)
 	{
 		rfds = wfds = all;
@@ -59,10 +59,33 @@ int main(int ac, char **av)
 			if (fd == sockfd)
 			{
 				int c = accept(sockfd, 0, 0);
+				if (c < 0) continue;
+				if (c > maxfd) maxfd = c;
+				ids[c] = next_id++; lens[c] = 0;
+				FD_SET(c, &all);
+				sprintf(wbuf, "server: client %d just arrived\n", ids[c]);
+				send_all(c, wbuf);
+				continue;
 			}
-			int
-			if
-			for
+			int n = recv(fd, rbuf, sizeof(rbuf), 0);
+			if (n <= 0)
+			{
+				sprintf(wbuf, "server: client %d just left\n", ids[fd]);
+				send_all(fd, wbuf);
+				FD_CLR(fd, &all); close(fd);
+				continue;
+			}
+			for(int i = 0; i < n; i++)
+			{
+				lines[fd][lens[fd]++] = rbuf[i];
+				if (rbuf[i] =='\n' || lens[fd] == 109999)
+				{
+					lines[fd][lens[fd]] = 0;
+					sprintf(wbuf, "client %d: %s", ids[fd], lines[fd]);
+					send_all(fd, wbuf);
+					lens[fd] = 0;					
+				}
+			}
 		}
 	}
 }
